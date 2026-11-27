@@ -1,0 +1,24 @@
+# Secrets / machine-specific
+android/local.properties
+android/app/google-services.json
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/.kotlin/
+*.iml
+*.apk
+
+# Firebase
+firebase/.firebase/
+firebase-debug.log
+
+.DS_Store
+
+# Real rules list family emails; commit firestore.rules.example instead
+firebase/firestore.rules
+
+# Web app Firebase config (copy firebase-config.example.js)
+firebase/web/firebase-config.js

@@ -1,0 +1,15 @@
+# Copy these lines into android/local.properties (Android Studio creates that file
+# and puts sdk.dir in it — keep that line, just add these below it).
+# Don't use double quotes or backslashes in the password.
+
+# The Firebase Authentication user you create for the watch (Authentication > Users > Add user)
+collar.email=collar@example.com
+collar.password=pick-a-long-random-password
+
+# Your Firebase Hosting URL — alerts link here
+map.url=https://YOUR-PROJECT-ID.web.app
+
+# Fallback ntfy topic, used until the watch downloads settings from Firestore
+ntfy.topic=toothless-CHANGE-ME
+
+cat.name=Toothless

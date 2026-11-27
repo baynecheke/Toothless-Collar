@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toothless tracker</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0c6a5d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Toothless">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --bg: #12151a; --panel: #1b1f26; --line: #2c323c; --text: #e6e9ee; --muted: #9aa3ae;
+      --barn: #3fb950; --away: #f0883e; --house: #f85149; --accent: #58a6ff;
+      /* --away doubles as the "Everywhere else" color (OUTSIDE_COLOR in app.js) */
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+      font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    button, input, select { font: inherit; color: inherit; }
+    button { background: #262c35; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+    button:hover { border-color: #3d4552; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+    button.danger { color: var(--house); }
+    input[type=text], input[type=number], input[type=date], input[type=time] {
+      background: #0f1216; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%;
+    }
+    [hidden] { display: none !important; }
+
+    #signin { height: 100%; display: grid; place-items: center; text-align: center; padding: 24px; }
+    #signin h1 { margin: 0 0 6px; font-size: 22px; }
+    #signin p { color: var(--muted); margin: 0 0 18px; }
+    #signinError { color: var(--house); margin-top: 14px; max-width: 420px; }
+
+    #app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+    header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+      background: var(--panel); flex-wrap: wrap; }
+    header strong { font-size: 16px; margin-right: 6px; }
+    .chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); white-space: nowrap; }
+    .chip.stale { color: #d29922; border-color: #d29922; }
+    header .spacer { flex: 1; }
+
+    main { display: grid; grid-template-columns: 1fr 350px; min-height: 0; }
+    #map { min-height: 0; }
+    aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; min-height: 0; }
+    nav { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
+    nav button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px; color: var(--muted); }
+    nav button.active { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+    section { padding: 14px; }
+    h3 { margin: 16px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    h3:first-child { margin-top: 0; }
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .row > * { flex: 1; }
+    .row > button { flex: 0 0 auto; }
+    .stats { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+    .stats div:nth-child(odd) { color: var(--muted); }
+    .note { color: var(--muted); font-size: 12.5px; margin: 8px 0; }
+    .dim { color: var(--muted); }
+    .debuglog { font: 11.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; max-height: 320px; overflow: auto;
+      border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
+    .leaflet-popup-content .dim { color: #57606a; }
+    .warn { color: #d29922; }
+    .bad { color: var(--house); }
+    .ok { color: var(--barn); }
+    label.field { display: block; margin-bottom: 10px; }
+    label.field span { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 3px; }
+    label.check { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+    details summary { cursor: pointer; color: var(--muted); margin: 12px 0 8px; }
+    select { background: #0f1216; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; }
+    .zonecard { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #161a20; }
+    .zonecard.editing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .zonehead { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .zonehead input[type=text] { flex: 1; font-weight: 600; }
+    .zonehead input[type=color] { width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: 0 0 auto; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+    .grid2 label.field { margin-bottom: 8px; }
+    .zonemeta { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+    .editbar { border: 1px solid var(--accent); border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 13px; }
+    .editbar .row { margin: 8px 0 0; }
+    .zonelabel { background: rgba(0,0,0,.55); border: 0; color: #fff; font-weight: 600; box-shadow: none; }
+    .zonelabel::before { display: none; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; color: var(--muted); font-size: 12.5px; }
+    .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .offrow > span { flex: 0 0 auto; color: var(--muted); }
+    .agebar { height: 10px; border-radius: 5px; border: 1px solid var(--line); margin: 4px 0 2px; }
+    .ageends { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+    .catmarker { font-size: 40px; line-height: 40px; text-align: center; filter: drop-shadow(0 0 3px #fff); }
+    .vertex { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); }
+    #saveMsg, #zoneMsg { min-height: 1.2em; }
+
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; }
+      aside { border-left: 0; border-top: 1px solid var(--line); }
+      body { height: auto; }
+      #app { height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div id="signin">
+    <div>
+      <img src="/icons/icon.svg" alt="" width="96" height="96" style="display:block;margin:0 auto 14px">
+      <h1>Toothless tracker</h1>
+      <p>Sign in with a family Google account.</p>
+      <button class="primary" id="signInBtn">Sign in with Google</button>
+      <div id="signinError"></div>
+    </div>
+  </div>
+
+  <div id="app" hidden>
+    <header>
+      <strong id="catTitle">Toothless</strong>
+      <span class="chip" id="zoneChip">…</span>
+      <span class="chip" id="seenChip">…</span>
+      <span class="chip" id="batChip">…</span>
+      <span class="spacer"></span>
+      <button id="centerBtn" title="Center on the cat">Find him</button>
+      <button id="signOutBtn">Sign out</button>
+    </header>
+    <main>
+      <div id="map"></div>
+      <aside>
+        <nav>
+          <button data-tab="trail" class="active">Trail</button>
+          <button data-tab="zones">Zones</button>
+          <button data-tab="schedule">Schedule</button>
+          <button data-tab="settings">Settings</button>
+        </nav>
+
+        <section id="tab-trail">
+          <h3>Day</h3>
+          <div class="row">
+            <button id="prevDay">◀</button>
+            <input type="date" id="dayPicker">
+            <button id="nextDay">▶</button>
+          </div>
+          <label class="check"><input type="checkbox" id="hideBad" checked> Hide low-accuracy points</label>
+          <label class="field"><span>Color points by</span>
+            <select id="colorBy">
+              <option value="age">Age (dark = older, light = newer)</option>
+              <option value="zone">Zone</option>
+            </select>
+          </label>
+          <div class="legend" id="legend"></div>
+          <h3>Summary</h3>
+          <div class="stats" id="stats"></div>
+          <p class="note">Tap a dot for its time, GPS accuracy and battery.</p>
+        </section>
+
+        <section id="tab-zones" hidden>
+          <h3>Zones</h3>
+          <p class="note">Each zone has its own timing and alerts. <b>GPS</b> = how often the watch takes a reading (stored on the watch). <b>Send</b> = how often it uploads the stored readings to this map. Sending over LTE costs much more battery than a reading, so send less often than you read.</p>
+          <div id="editBar" class="editbar" hidden>
+            <div>Drawing <b id="editName"></b>: click the map to add corners. Drag white dots to move them; right-click (or long-press) a dot to delete it.</div>
+            <div class="row">
+              <button id="undoPt">Undo point</button>
+              <button id="clearZone" class="danger">Clear shape</button>
+              <button id="doneEdit" class="primary">Done</button>
+            </div>
+          </div>
+          <div id="zoneList"></div>
+          <div class="row"><button id="addZone">+ Add zone</button></div>
+          <div class="zonecard outside">
+            <div class="zonehead"><i class="swatch" style="background:var(--away)"></i><b>Everywhere else</b></div>
+            <p class="note" style="margin-top:0">When he's outside every zone.</p>
+            <div class="grid2">
+              <label class="field"><span>GPS every (min)</span><input type="number" step="any" min="0.1" id="outsideGps"></label>
+              <label class="field"><span>Send every (min)</span><input type="number" step="any" min="1" id="outsideUpload"></label>
+            </div>
+          </div>
+          <div id="gapInfo" class="note"></div>
+          <div class="row"><button class="primary" id="saveZones">Save zones</button></div>
+          <div id="zoneMsg" class="note"></div>
+          <p class="note">The watch picks up changes at its next upload, or right away if you tap <b>Sync now</b> on the watch. Leave 15–20 m between zones so GPS jitter can't jump from one to the other. Where zones overlap, the smaller one wins.</p>
+        </section>
+
+        <section id="tab-schedule" hidden>
+          <h3>Night</h3>
+          <label class="check"><input type="checkbox" id="nightEnabled"> Use different settings at night</label>
+          <div class="grid2">
+            <label class="field"><span>Night starts</span><input type="time" id="nightStart"></label>
+            <label class="field"><span>Night ends</span><input type="time" id="nightEnd"></label>
+            <label class="field"><span>GPS every (min)</span><input type="number" step="any" min="0.17" id="nightGps"></label>
+            <label class="field"><span>Send every (min)</span><input type="number" step="any" min="1" id="nightUpload"></label>
+          </div>
+          <label class="field"><span>Alerts at night</span>
+            <select id="nightAlerts">
+              <option value="same">Same as daytime</option>
+              <option value="quiet">Quiet only (no sound)</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <p class="note">At night these timings replace every zone's. Zone changes are still detected and shown on the map.</p>
+
+          <h3>Off times (not monitoring)</h3>
+          <p class="note">No GPS, no uploads, no alerts. The watch still checks in about once an hour so changes here reach it, and <b>Sync now</b> on the watch still works. Handy for when it's on the charger.</p>
+          <div id="offList"></div>
+          <div class="row"><button id="addOff">+ Add off time</button></div>
+          <label class="check"><input type="checkbox" id="pauseWhileCharging"> Also pause whenever the watch is on its charger</label>
+
+          <div class="row"><button class="primary" id="saveSchedule">Save schedule</button></div>
+          <div id="scheduleMsg" class="note"></div>
+          <p class="note">Times follow the watch's clock. If both apply, an off time wins over night.</p>
+        </section>
+
+        <section id="tab-settings" hidden>
+          <form id="settingsForm"></form>
+          <div class="row">
+            <button class="primary" id="saveSettings">Save settings</button>
+            <button id="testAlert">Send test alert</button>
+          </div>
+          <div id="saveMsg" class="note"></div>
+          <h3>Debug (from the watch)</h3>
+          <div id="debugBox"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1) The watch's account. Paste its UID from Firebase console > Authentication > Users.
+    function isCollar() {
+      return request.auth != null && request.auth.uid == 'PASTE_COLLAR_UID_HERE';
+    }
+
+    // 2) Family Google accounts allowed to see the map and change zones/settings.
+    function isFamily() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'you@example.com',
+          'family@example.com'
+        ];
+    }
+
+    // One document per day: tracks/2026-11-20 { points: [...] }
+    match /tracks/{day} {
+      allow read: if isFamily();
+      allow create, update: if isCollar();
+    }
+
+    // Live position: status/collar
+    match /status/{doc} {
+      allow read: if isFamily();
+      allow create, update: if isCollar();
+    }
+
+    // Zones and settings: config/collar
+    match /config/{doc} {
+      allow read: if isFamily() || isCollar();
+      allow write: if isFamily();
+    }
+  }
+}
